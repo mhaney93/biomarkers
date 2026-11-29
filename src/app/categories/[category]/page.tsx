@@ -7,6 +7,9 @@ import { UnlockDialog } from "@/components/unlock-dialog";
 import { TermsKey, biomarkerTexts } from "@/components/terms-key";
 import { getBiomarkersWithLatest, getMaxDeltaPercent } from "@/lib/biomarkers";
 import { isAuthed } from "@/lib/auth";
+import { RecoveryCard } from "@/components/recovery-card";
+import { loadNightly } from "@/lib/nightly";
+import { CATEGORY as SLEEP_CATEGORY } from "@/lib/sleep";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +26,7 @@ export default async function CategoryPage({
   const maxPercent = getMaxDeltaPercent(data);
 
   if (items.length === 0) notFound();
+  const recovery = category === SLEEP_CATEGORY ? (await loadNightly()).recovery : null;
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10">
@@ -36,13 +40,15 @@ export default async function CategoryPage({
         {authed ? <AddBiomarkerDialog defaultCategory={category} /> : <UnlockDialog />}
       </div>
 
+      {recovery && <RecoveryCard recovery={recovery} />}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
         {items.map((b) => (
           <BiomarkerCard key={b.id} b={b} showCategory={false} maxPercent={maxPercent} />
         ))}
       </div>
 
-      <TermsKey texts={biomarkerTexts(items)} />
+      <TermsKey texts={biomarkerTexts(items, recovery ? ["Daily recovery", "Your normal"] : [])} />
     </div>
   );
 }
