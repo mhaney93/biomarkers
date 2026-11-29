@@ -55,7 +55,8 @@ export function NightlyBandChart({
               fontSize: 12,
               color: "var(--popover-foreground)",
             }}
-            labelStyle={{ color: "var(--muted-foreground)" }}
+            labelStyle={{ color: "var(--popover-foreground)" }}
+            itemStyle={{ color: "var(--popover-foreground)" }}
             formatter={(value, name) =>
               name === "Your normal" && Array.isArray(value)
                 ? [`${fmt(Number(value[0]))} to ${fmt(Number(value[1]))}`, name]

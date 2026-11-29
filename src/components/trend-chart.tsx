@@ -140,7 +140,8 @@ export function TrendChart({
               fontSize: 12,
               color: "var(--popover-foreground)",
             }}
-            labelStyle={{ color: "var(--muted-foreground)" }}
+            labelStyle={{ color: "var(--popover-foreground)" }}
+            itemStyle={{ color: "var(--popover-foreground)" }}
             formatter={(value, name) => [
               fmt(Number(value)),
               series ? name : "Value",
