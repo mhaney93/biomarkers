@@ -39,6 +39,10 @@ import { isAuthed } from "@/lib/auth";
 import { displayUnit, formatValue, formatRange, isClockUnit, isSpecialFormat } from "@/lib/display";
 import { getPrimaryId, getSources } from "@/lib/sources";
 import { format } from "date-fns";
+import { NightlyBandCard } from "@/components/nightly-band-card";
+import { loadNightly, NIGHTLY_KEYS } from "@/lib/nightly";
+import { BIOMARKERS as SLEEP_BIOMARKERS, CATEGORY as SLEEP_CATEGORY } from "@/lib/sleep";
+import type { NightlyKey } from "@/lib/personal-band";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +134,11 @@ export default async function BiomarkerPage({
     ? getAllergenBadgeProps(latestStatus, latestAllergen)
     : getBadgeProps(latestStatus, latestPercent, maxPercent);
 
+  // "Your normal": the nightly series behind a monthly Google Health sleep biomarker, with its personal band.
+  const sleepKey = biomarker.category === SLEEP_CATEGORY ? SLEEP_BIOMARKERS.find((b) => b.name === biomarker.name)?.key : undefined;
+  const nightlyKey = sleepKey && NIGHTLY_KEYS.has(sleepKey) ? (sleepKey as NightlyKey) : null;
+  const nightlyPoints = nightlyKey ? ((await loadNightly()).bands[nightlyKey] ?? []) : [];
+
   const sortedDesc = [...allReadings].sort(
     (a, b) => new Date(b.takenAt).getTime() - new Date(a.takenAt).getTime()
   );
@@ -205,6 +214,10 @@ export default async function BiomarkerPage({
             )}
           </CardContent>
         </Card>
+      )}
+
+      {nightlyPoints.some((p) => p.low != null) && (
+        <NightlyBandCard points={nightlyPoints} unit={biomarker.unit} valueType={biomarker.valueType} />
       )}
 
       <Card>
@@ -306,6 +319,7 @@ export default async function BiomarkerPage({
           [{ ...biomarker, valueType: biomarker.valueType }],
           [
             "Reference",
+            ...(nightlyPoints.some((p) => p.low != null) ? ["Your normal"] : []),
             ...(sources?.map((s) => s.source) ?? []),
             ...allReadings.map((r) => r.notes ?? ""),
           ]
