@@ -56,10 +56,20 @@ export default async function BiomarkerPage({
   const primaryId = getPrimaryId(id);
   if (primaryId) redirect(`/biomarkers/${primaryId}`);
   const db = getDb();
-  const [authed, allBiomarkers] = await Promise.all([isAuthed(), getBiomarkersWithLatest()]);
+  const sources = getSources(id);
+  const sourceOf = new Map(sources?.map((s) => [s.biomarkerId, s.source]));
+  // Independent reads run together; each sequential round trip to Neon adds to every page view.
+  const [authed, allBiomarkers, [biomarker], readingRows] = await Promise.all([
+    isAuthed(),
+    getBiomarkersWithLatest(),
+    db.select().from(biomarkers).where(eq(biomarkers.id, id)),
+    db
+      .select()
+      .from(readings)
+      .where(sources ? inArray(readings.biomarkerId, sources.map((s) => s.biomarkerId)) : eq(readings.biomarkerId, id))
+      .orderBy(asc(readings.takenAt)),
+  ]);
   const maxPercent = getMaxDeltaPercent(allBiomarkers);
-
-  const [biomarker] = await db.select().from(biomarkers).where(eq(biomarkers.id, id));
   if (!biomarker) notFound();
 
   const isText = biomarker.valueType === "text";
@@ -89,15 +99,7 @@ export default async function BiomarkerPage({
   }
   trail.push({ label: biomarker.name });
 
-  const sources = getSources(id);
-  const sourceOf = new Map(sources?.map((s) => [s.biomarkerId, s.source]));
-  const allReadings = (
-    await db
-      .select()
-      .from(readings)
-      .where(sources ? inArray(readings.biomarkerId, sources.map((s) => s.biomarkerId)) : eq(readings.biomarkerId, id))
-      .orderBy(asc(readings.takenAt))
-  ).map((r) => ({ ...r, source: sourceOf.get(r.biomarkerId) ?? null }));
+  const allReadings = readingRows.map((r) => ({ ...r, source: sourceOf.get(r.biomarkerId) ?? null }));
   // Progress photos (ids only; the images load from /api/photos). Anyone can view them; attaching
   // and removing needs an unlocked session.
   const photosEnabled = PHOTO_BIOMARKER_IDS.has(id);

@@ -21,12 +21,16 @@ export default async function CategoryPage({
   const { category: encoded } = await params;
   const category = decodeURIComponent(encoded);
 
-  const [data, authed] = await Promise.all([getBiomarkersWithLatest(), isAuthed()]);
+  const [data, authed, nightly] = await Promise.all([
+    getBiomarkersWithLatest(),
+    isAuthed(),
+    category === SLEEP_CATEGORY ? loadNightly() : null,
+  ]);
   const items = data.filter((b) => b.category === category);
   const maxPercent = getMaxDeltaPercent(data);
 
   if (items.length === 0) notFound();
-  const recovery = category === SLEEP_CATEGORY ? (await loadNightly()).recovery : null;
+  const recovery = nightly?.recovery ?? null;
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10">
