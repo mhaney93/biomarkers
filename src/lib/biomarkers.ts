@@ -1,29 +1,28 @@
 import { getDb } from "@/db";
 import { biomarkers, readings } from "@/db/schema";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { isStale } from "@/lib/staleness";
 import { getAllergenClass, getStatus, isAllergenIgE, percentOutOfRange } from "@/lib/status";
 import { applyMultiSource, uniqueById } from "@/lib/sources";
 
 export async function getBiomarkersWithLatest() {
+  // Every biomarker, its latest reading and its reading count in one round trip (one HTTP request
+  // to Neon). Two queries per biomarker made every page wait on hundreds of requests.
   const db = getDb();
-  const all = await db.select().from(biomarkers).orderBy(biomarkers.name);
-
-  const withLatest = await Promise.all(
-    all.map(async (b) => {
-      const latest = await db
-        .select()
-        .from(readings)
-        .where(eq(readings.biomarkerId, b.id))
-        .orderBy(desc(readings.takenAt))
-        .limit(1);
-      const [{ count }] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(readings)
-        .where(eq(readings.biomarkerId, b.id));
-      return { ...b, latest: latest[0] ?? null, count };
-    })
-  );
+  const [all, latestRows, counts] = await db.batch([
+    db.select().from(biomarkers).orderBy(biomarkers.name),
+    db
+      .selectDistinctOn([readings.biomarkerId])
+      .from(readings)
+      .orderBy(readings.biomarkerId, desc(readings.takenAt), desc(readings.createdAt)),
+    db
+      .select({ biomarkerId: readings.biomarkerId, count: sql<number>`count(*)::int` })
+      .from(readings)
+      .groupBy(readings.biomarkerId),
+  ]);
+  const latestById = new Map(latestRows.map((r) => [r.biomarkerId, r]));
+  const countById = new Map(counts.map((c) => [c.biomarkerId, c.count]));
+  const withLatest = all.map((b) => ({ ...b, latest: latestById.get(b.id) ?? null, count: countById.get(b.id) ?? 0 }));
 
   // A multi-source biomarker is listed in each of its sources' groups/categories (see lib/sources.ts).
   return applyMultiSource(withLatest);
